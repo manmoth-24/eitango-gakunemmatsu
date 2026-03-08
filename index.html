@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英単語 四択テスト</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --hover-color: #45a049;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-color: #333;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: var(--card-bg);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 20px;
+        }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            resize: vertical;
+            box-sizing: border-box;
+            font-family: monospace;
+        }
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            margin: 5px;
+            width: 100%;
+            max-width: 400px;
+        }
+        button:hover {
+            background-color: var(--hover-color);
+        }
+        .option-btn {
+            background-color: #f0f0f0;
+            color: #333;
+            border: 2px solid #ddd;
+            display: block;
+            margin: 10px auto;
+        }
+        .option-btn:hover {
+            background-color: #e0e0e0;
+            border-color: #ccc;
+        }
+        .option-btn.correct {
+            background-color: #d4edda;
+            border-color: #28a745;
+        }
+        .option-btn.wrong {
+            background-color: #f8d7da;
+            border-color: #dc3545;
+        }
+        #setup-screen, #quiz-screen, #result-screen {
+            display: none;
+        }
+        #setup-screen.active, #quiz-screen.active, #result-screen.active {
+            display: block;
+        }
+        #question-word {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin: 20px 0;
+            color: #222;
+        }
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #666;
+        }
+        .settings {
+            margin-bottom: 20px;
+        }
+        select {
+            padding: 8px;
+            font-size: 16px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="setup-screen" class="active">
+        <h1>単語テスト メーカー</h1>
+        <p>単語リスト（番号、英語、日本語がタブやスペースで区切られたもの）を貼り付けてください。</p>
+        <textarea id="word-data" placeholder="例:&#10;771 virtue 美徳、長所&#10;772 virtual 仮想の； 事実上の"></textarea>
+        
+        <div class="settings">
+            <label for="question-count">出題数: </label>
+            <select id="question-count">
+                <option value="10">10問</option>
+                <option value="20">20問</option>
+                <option value="30">30問</option>
+                <option value="all">すべて</option>
+            </select>
+        </div>
+        <button onclick="startQuiz()">テストを開始する</button>
+    </div>
+
+    <div id="quiz-screen">
+        <div class="status-bar">
+            <span id="progress">問題: 1 / 10</span>
+            <span id="score-display">スコア: 0</span>
+        </div>
+        <div id="question-word">Word</div>
+        <div id="options-container">
+            </div>
+    </div>
+
+    <div id="result-screen">
+        <h1>テスト終了！</h1>
+        <h2 id="final-score">正解数: 8 / 10</h2>
+        <p id="feedback-message"></p>
+        <button onclick="resetQuiz()">最初からやり直す</button>
+    </div>
+</div>
+
+<script>
+    let vocabulary = [];
+    let currentQuizList = [];
+    let currentQuestionIndex = 0;
+    let score = 0;
+    let isAnswered = false;
+
+    // 初期データとしていくつか入れておく
+    document.getElementById('word-data').value = 
+`"771	virtue	美徳、長所
+772	virtual	仮想の； 事実上の
+773	vice	悪、悪徳； 副～、代理の
+774	evil	邪悪な
+775	sin	罪
+776	crime	犯罪
+777	ethics	倫理
+778	moral	道徳上の、精神的な
+779	confess	告白する、認める
+780	punish	罰する(for…)
+781	penalty	刑罰
+782	murder	殺人（する）
+783	victim	犠牲者、被害者
+784	offend	怒らせる
+785	defend	防御する、弁護する
+786	motive	動機
+787	witness	証人、目撃者； 目撃する
+788	arrest	逮捕する：逮捕
+789	detain	拘留する
+790	accuse	非難する、告訴する
+791	blame	責任があるとする； せいにする
+792	fault	過失、責任； 欠陥
+793	condemn	責める、刑を宣告する
+794	court	法廷、裁判所； 宮廷
+795	courtesy	礼儀、作法
+796	trial	裁判、公判
+797	justice	構成、正義； 裁判
+798	judge	判断する； 裁判官
+799	jury	陪審員団
+800	testify	証言する
+801	guilty	有罪の
+802	innocent	無罪の、無邪気な
+803	sentence	判決（を下す）
+804	prison	刑務所
+805	deter	抑止する
+806	violence	暴力
+807	aggressive	攻撃的な
+808	legal	合法の、法律の
+809	violate	違反する、犯す、侵害する
+810	unite	結びつける
+811	unity	結束、統一
+812	uniform	一様な、均一の
+813	universal	普遍的な
+814	union	組合
+815	reunion	再開、同窓会
+816	sole	唯一の
+817	solitude	孤独
+818	console	慰める
+819	monotonous	単調な
+820	monopoly	独占、専売
+821	combine	結合させる
+822	dual	２つの、二重の
+823	duplicate	複製する
+824	numerous	無数の
+825	innumerable	無数の
+826	infinite	無限の
+827	quantity	量
+828	quality	質、品質、性質
+829	volume	容積、量、かさ； (大型の)本、(本の)１巻； 多量の、かさばった
+830	amount	量、総計、総額； ～に達する、結局～になる(to)
+831	sum	合計、要約する
+832	total	完全な； 合計の：合計
+833	vast	莫大な、広大な
+834	huge	巨大な、でっかい
+835	enormous	非常に大きい、莫大な
+836	immense	巨大な、膨大な
+837	abundant	豊富な
+838	ample	十分な、たっぷりの
+839	affluent	富裕な
+840	sufficient	十分な
+841	adequate	十分な
+842	major	主要な、専攻する
+843	minor	重要でない、小さい； 年少の
+844	maximum	最大
+845	minimum	最小
+846	magnificent	壮大な
+847	diminish	減らす、小さくする
+848	utmost	最大の
+849	increase	増える； ～を増やす； 増加
+850	decrease	減る； 減らす； 減少
+851	reduce	～を減らす、削減する
+852	accumulate	蓄積する
+853	add	加える
+854	subtract	引く
+855	multiply	掛ける
+856	multitude	多数
+857	calculate	計算する
+858	average	平均の、普通の； 平均
+859	altogether	全部で； 全く、完全に
+860	overall	全体の、全般の； 概して
+861	approximately	おおよそ
+862	rational	合理的な
+863	reason	理由、根拠； 理性； 論理的に考える
+864	beast	獣、動物
+865	brute	獣、動物
+866	notion	概念、観念
+867	abstract	抽象的な
+868	concrete	具体的な
+869	stereotype	固定観念、ステレオタイプ
+870	prejudice	先入観、偏見
+871	bias	偏見
+872	view	眺め、景色； 意見； みなす、考える
+873	review	見直す、批評
+874	viewpoint	観点、見地
+875	standpoint	立場、観点
+876	outlook	見解、見方、見通し
+877	optimistic	楽観的な
+878	pessimistic	悲観的な
+879	aware	意識している
+880	alert	警戒している； 警報
+881	conscious	意識している
+882	conscience	良心、善悪の判断力
+883	recognize	識別する、それと分かる； 認める
+884	cognition	認識
+885	knowledge	知識
+886	acknowledge	認める
+887	identify	身元を特定する、同一視する
+888	intellect	知性
+889	intelligence	知性； 諜報
+890	intelligible	理解可能な、判読可能な
+891	wisdom	賢明さ、知恵
+892	bright	明るい、頭のいい
+893	brilliant	頭のいい、輝かしい
+894	smart	利口な
+895	wit	機転、知力
+896	insight	洞察力
+897	philosophy	哲学、考え方
+898	comprehend	理解する、含む
+899	consider	考慮する； みなす
+900	contemplation	熟考、沈思
+901	meditate	瞑想する、深く考える
+902	recollect	思い出す
+903	recall	思い出す
+904	inform	知らせる
+905	remind	思い出させる(of, that)
+906	infant	幼児
+907	toddler	幼児
+908	adolescent	思春期の、十代の； 十代の若者
+909	juvenile	少年少女の
+910	adult	大人； 大人の
+911	elderly	年配の、お年寄りの
+912	mature	成熟した； 成熟する
+913	pregnant	妊娠している
+914	maternity	母性
+915	birthrate	出生率
+916	abortion	妊娠中絶
+917	divorce	離婚
+918	celebrate	祝う
+919	career	職歴、キャリア
+920	background	背景； 経歴、生い立ち
+921	status	社会的地位
+922	resign	(途中で)辞職する； 断念する
+923	retire	定年で退職する
+924	quit	やめる、中止する
+925	farewell	お別れ
+926	pension	年金
+927	funeral	葬式
+928	tomb	墓石、墓
+929	bury	埋める、埋葬する
+930	coffin	棺桶
+931	corpse	死体
+932	mortal	死ぬ運命にある
+933	inherit	相続する
+934	heir	相続人、跡取り
+935	heritage	遺産
+936	legacy	遺産、遺物
+937	offspring	子、子孫
+938	inevitable	避けられない、必然的な
+939	fate	運命、宿命
+940	individual	個人； 個人の、個々の
+941	personal	個人的な
+942	private	個人的な
+943	self	自己
+944	fellow	人、奴； 仲間、自分と同じ場にいる
+945	male	男性の； 男性
+946	female	女性の； 女性
+947	masculine	男の、男らしい
+948	feminine	女の、女らしい
+949	gender	ジェンダー
+950	sibling	兄弟
+951	spouse	配偶者
+952	society	社会； 社交
+953	community	地域社会、共同体
+954	communicate	(～と)意志の疎通をする(with)
+955	acquainted	知り合いである
+956	intimate	親しい、親密な
+957	hostile	敵意のある
+958	hospitality	歓待、もてなし
+959	sympathy	同情
+960	empathy	共感、感情移入
+961	pity	あわれむ、残念なこと
+962	mercy	慈悲、あわれみ
+963	envy	うらやむ、ねたみ； うらやむ
+964	jealous	嫉妬した
+965	contempt	軽蔑
+966	scorn	軽蔑
+967	despise	軽蔑する
+968	look down on	軽蔑する
+969	disgust	嫌悪、むかつせる
+970	hatred	憎悪
+971	insult	侮辱（する）
+972	humiliate	屈辱を与える
+973	curse	呪う、ののしる
+974	endure	耐える、我慢する
+975	durable	耐久性のある
+976	put up with	耐える、我慢する
+977	compromise	妥協（する）
+978	praise	賞賛； ほめる
+979	award	賞； 賞を与える
+980	reward	報酬
+981	compliment	お世辞（を言う）
+982	flatter	おだてる
+983	spoil	甘やかす、台無しにする
+984	congratulate	祝う、お祝いを述べる
+985	grateful	感謝している、ありがたく思う
+986	appreciate	正しく評価する； 感謝する； 鑑賞する
+987	gratitude	感謝
+988	admire	感心する、賞賛する
+989	esteem	尊敬する、尊重する
+990	adore	崇拝する、敬愛する
+991	dignity	威厳
+992	cooperate	協力する
+993	loyal	忠実な
+994	betray	裏切る； 暴露する
+995	make fun of	からかう
+996	tease	いじめる、からかう
+997	bully	いじめる
+998	bother	悩ます、迷惑をかける
+999	nuisance	迷惑行為、迷惑な人
+1000	value	価値； 価値観； ～を重んじる
+1001	worth	～の価値のある； 価値
+1002	deserve	～に値する
+1003	cherish	～を大事にする
+1004	treasure	～を大事にする、宝
+1005	evaluate	～を評価する
+1006	measure	～を測定する； (測定の)基準、手段、程度
+1007	assess	～を査定する
+1008	standard	基準、標準、水準
+1009	norm	基準、規範
+1010	criterion	基準、指標
+1011	test	テスト、判断基準
+1012	class	クラス、授業； 階級； 分類
+1013	sort	種類； ～を分類する
+1014	alter	～を変える
+1015	alternative	(取りうる)選択肢、(～の)代案(to～)； 代わりの
+1016	option	選択肢
+1017	adopt	～(政策など)を採用する、～を養子にする
+1018	decide	～を決定する
+1019	determine	～を決定する
+1020	resolve	～を決意する、～を解決する
+1021	event	(重要な)出来事、事件
+1022	incident	(付随する)出来事、事件
+1023	accident	(偶然の)事故、事件； 偶然
+1024	affair	出来事、事件； 関心事； 情事
+1025	occur	起こる； (～に)思い浮かぶ(to～)
+1026	take place	(予定されていたことが)起こる、行われる
+1027	situation	(物・人が置かれている)状況
+1028	condition	状況、体調 ； 条件； ～を条件づける、制約する
+1029	circumstance	状況、環境
+1030	participate	参加する(in～)
+1031	take part	参加する(in～)
+1032	involve	～を(必然的に)含む、関与させる、巻き込む、伴う、必要とする、もたらす
+1033	entail	～を伴う、必要とする； を含意する
+1034	engage	～を従事させる； (～に)従事する(in～)
+1035	indulge	～を没頭させる、甘やかす (～に)没頭する、耽る(in～)
+1036	devote	～(金・時間・労力)を(…に)捧げる、割く
+1037	act	行動する； 行動； 法令
+1038	enact	～(法律)を制定する
+1039	behave	行動する、ふるまう
+1040	conduct	～(研究・実験・業務など)を行う； 行為
+1041	attitude	態度、考え方
+1042	politics	政治、政治学
+1043	principle	主義、原理、信条
+1044	conserve	～を保存する、守る
+1045	progress	進歩 進歩する
+1046	radical	徹底的な、根本的な； 急進的な、過激な
+1047	reform	改革
+1048	regime	政治体制
+1049	democracy	民主主義
+1050	republic	共和国
+1051	monarchy	君主政治
+1052	aristocracy	貴族階級、貴族社会
+1053	bureaucracy	官僚、官僚主義
+1054	ideology	イデオロギー、思考傾向
+1055	communism	共産主義
+1056	socialism	社会主義
+1057	nationalism	国家主義
+1058	patriotism	愛国主義
+1059	govern	統治する； 決定する、左右する
+1060	reign	統治、治世； 君臨する
+1061	tyranny	専制政治、暴政
+1062	administer	～を管理する、運営する
+1063	policy	政策、方針
+1064	welfare	福祉； 幸福
+1065	ministry	省庁
+1066	minister	大臣； 牧師
+1067	diplomat	外交官
+1068	embassy	大使館
+1069	ambassador	大使
+1070	treaty	条約
+1071	legislate	法律を制定する
+1072	congress	国会、議会； 会議
+1073	Senate	上院
+1074	parliament	国会
+1075	Diet	国会、議会
+1076	council	議会； 評議会、審議会
+1077	federal	(米国)連邦の
+1078	bill	請求書； 紙幣； 法案
+1079	abolish	～を廃止する
+1080	elect	～を選出する
+1081	vote	(～に)投票する(for～)； 投票
+1082	poll	投票； 世論調査
+1083	run for	～に出馬する
+1084	mayor	市長
+1085	governor	知事
+1086	industry	産業、工業； 勤勉
+1087	sector	部門
+1088	agriculture	農業
+1089	cultivate	～を耕す； ～(才能など)を磨く・養う
+1090	culture	文化； 教養； 栽培
+1091	crop	作物、収穫
+1092	harvest	収穫、収穫高； ～を収穫する
+1093	soil	土、土壌
+1094	fertile	肥沃な
+1095	barren	不毛な
+1096	irrigation	灌漑
+1097	grain	穀物
+1098	wheat	小麦
+1099	weed	雑草
+1100	seed	種
+1101	sow	～(種)をまく
+1102	plow	鍬； ～を耕す
+1103	peasant	小作農、農夫
+1104	feed	～に餌・食物を与える
+1105	breed	～を繁殖させる；品種、血統
+1106	cattle	(集合的に)牛
+1107	herd	(牛などの)群れ
+1108	flock	(動物の)群れ、群れる
+1109	ranch	牧場
+1110	media	メディア、媒体
+1111	mass	集団、大衆、多数
+1112	broadcast	～を放送する； 放送
+1113	journalism	ジャーナリズム、報道
+1114	article	記事、論文； (一つの)品物； 冠詞
+1115	headline	見出し
+1116	Internet	インターネット
+1117	advertisement	広告
+1118	publish	～を出版する、公表する
+1119	edit	～を編集する
+1120	compile	～を編集する、１つに集める
+1121	cartoon	漫画、アニメ
+1122	manufacture	製造、生産； ～を製造する
+1123	produce	～を生産する、生み出す
+1124	create	～を創造する、生み出す
+1125	consume	～を消費する
+1126	trade	貿易、取引； 商売； 職業
+1127	deal	取引； 量
+1128	commerce	通商、貿易
+1129	merchant	商人
+1130	commodity	商品； 日用品
+1131	retail	小売りの
+1132	import	～を輸入する； 輸入(品)
+1133	export	～を輸出する； 輸出(品)
+1134	employ	～を雇う； ～を用いる
+1135	labor	労働
+1136	manage	～を経営する； なんとかしてやり遂げる
+1137	contract	契約； ～を契約する； ～(病気)にかかる、収縮する
+1138	agent	代理店、代理人、行為者
+1139	medicine	薬； 医学
+1140	pharmacy	薬局
+1141	surgery	外科手術
+1142	vein	血管、静脈
+1143	artery	動脈
+1144	physical	身体の； 物理的な
+1145	disease	病気
+1146	symptom	兆候、症状
+1147	ache	(ずきずき)痛む
+1148	acute	鋭い、激しい
+1149	sore	(喉、筋肉などがヒリヒリ)痛い
+1150	dizzy	めまいがする
+1151	cough	咳をする； 咳
+1152	fever	熱
+1153	paralyze	～麻痺させる
+1154	patient	患者； 我慢強い
+1155	ambulance	救急車
+1156	diagnose	～を診断する
+1157	cure	～(病気)を直す、治療する； 治療法
+1158	heal	～(けが)を治す； (傷が)治る
+1159	treat	～を扱う、に接する； ～を治療する； ～に(…を)おごる(to …)
+1160	recover	(～から)回復する(from～)； ～を取り戻す
+1161	operate	作動・作用する； (～に)手術する(on～)； ～を操作する
+1162	go through	～を経験する
+1163	cancer	癌
+1164	tumor	腫瘍
+1165	diabetes	糖尿病
+1166	stroke	脳卒中
+1167	virus	ウイルス
+1168	germ	ばい菌、細菌
+1169	infect	～に感染させる
+1170	epidemic	伝染病
+1171	plague	疫病； 災難
+1172	vaccine	ワクチン
+1173	defect	欠陥、欠点、障害
+1174	immune	(～に対して)免疫のある(to～)
+1175	allergy	アレルギー
+1176	gene	遺伝子
+1177	cell	細胞
+1178	organism	生物
+1179	clone	クローン； ～のクローンを作る
+1180	anatomy	解剖学
+1181	chemistry	科学
+1182	toxic	有毒な
+1183	solid	固体の、固い、堅固な； 立体の； 中身の詰まった
+1184	liquid	液体の
+1185	vapor	蒸気、気体
+1186	hydrogen	水素
+1187	oxygen	酸素
+1188	atom	原子
+1189	nuclear	核の、原子力の
+1190	molecule	分子
+1191	radiation	放射能、放射
+1192	religion	宗教 信仰
+1193	faith	信頼、信仰、信念
+1194	worship	崇拝； ～を崇拝する
+1195	doctrine	教養、学説
+1196	confidence	信頼、自信
+1197	credit	信用、称賛、評判、功績
+1198	incredible	信じられない
+1199	Buddhism	仏教
+1200	Muslim	イスラム教徒、イスラム教の
+1201	Christianity	キリスト教
+1202	Catholic	カトリックの、カトリック教徒
+1203	Protestant	プロテスタントの； 新教徒
+1204	priest	牧師、司祭
+1205	clergy	聖職者
+1206	preach	説く、説教する
+1207	pilgrim	巡礼者
+1208	divine	神の、神々しい
+1209	sacred	神聖な
+1210	sacrifice	犠牲にする； 犠牲； 生け贄
+1211	saint	聖人； 聖人のような人
+1212	holy	神聖な
+1213	shrine	神社
+1214	temple	寺院、神殿
+1215	ritual	儀式
+1216	ceremony	儀式、式典
+1217	swear	誓う； ののしる
+1218	bless	祝福する
+1219	enchant	魔法をかける； 魅了する
+1220	witch	魔女
+1221	spell	呪文
+1222	haunt	出没する
+1223	race	人種； 競争
+1224	discriminate	差別する、区別する
+1225	tribe	部族
+1226	ethnic	民族的な
+1227	nationality	国籍
+1228	native	出生地の、原住民の
+1229	tradition	伝統
+1230	custom	慣習
+1231	accustomed	慣れている
+1232	convention	慣習、因習、しきたり； 大会
+1233	hierarchy	階級制、上下関係
+1234	folk	民衆、民族
+1235	myth	神話； 俗説
+1236	legend	伝説
+1237	tragedy	悲劇、惨劇"`;
+
+    function parseData() {
+        const rawText = document.getElementById('word-data').value.trim();
+        const lines = rawText.split('\n');
+        const parsed = [];
+
+        lines.forEach(line => {
+            // タブまたは複数のスペースで分割
+            const parts = line.trim().split(/[\t\s]{2,}|\t/);
+            if (parts.length >= 3) {
+                // 番号、英語、日本語の3要素以上ある場合
+                parsed.push({
+                    en: parts[1].trim(),
+                    ja: parts.slice(2).join(' ').trim() // 日本語部分にスペースが含まれる場合を考慮
+                });
+            } else if (parts.length === 2) {
+                // 英語と日本語だけの場合
+                 parsed.push({
+                    en: parts[0].trim(),
+                    ja: parts[1].trim()
+                });
+            }
+        });
+        return parsed;
+    }
+
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function startQuiz() {
+        vocabulary = parseData();
+        
+        if (vocabulary.length < 4) {
+            alert("四択テストを作成するには、最低4つの単語データが必要です。");
+            return;
+        }
+
+        const countSelect = document.getElementById('question-count').value;
+        let questionCount = countSelect === 'all' ? vocabulary.length : parseInt(countSelect, 10);
+        if (questionCount > vocabulary.length) questionCount = vocabulary.length;
+
+        // 問題リストを作成してシャッフル
+        currentQuizList = shuffleArray([...vocabulary]).slice(0, questionCount);
+        currentQuestionIndex = 0;
+        score = 0;
+
+        switchScreen('quiz-screen');
+        showQuestion();
+    }
+
+    function showQuestion() {
+        isAnswered = false;
+        const currentWord = currentQuizList[currentQuestionIndex];
+        
+        document.getElementById('progress').textContent = `問題: ${currentQuestionIndex + 1} / ${currentQuizList.length}`;
+        document.getElementById('score-display').textContent = `スコア: ${score}`;
+        document.getElementById('question-word').textContent = currentWord.en;
+
+        // 正解と不正解の選択肢を用意
+        let options = [currentWord.ja];
+        let wrongCandidates = vocabulary.filter(word => word.ja !== currentWord.ja);
+        wrongCandidates = shuffleArray(wrongCandidates);
+        
+        for (let i = 0; i < 3 && i < wrongCandidates.length; i++) {
+            options.push(wrongCandidates[i].ja);
+        }
+        
+        options = shuffleArray(options);
+
+        // ボタンの生成
+        const optionsContainer = document.getElementById('options-container');
+        optionsContainer.innerHTML = '';
+        
+        options.forEach(optionText => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.textContent = optionText;
+            btn.onclick = () => checkAnswer(btn, optionText === currentWord.ja, currentWord.ja);
+            optionsContainer.appendChild(btn);
+        });
+    }
+
+    function checkAnswer(clickedBtn, isCorrect, correctAnswerText) {
+        if (isAnswered) return; // 連続クリック防止
+        isAnswered = true;
+
+        const buttons = document.querySelectorAll('.option-btn');
+        
+        if (isCorrect) {
+            clickedBtn.classList.add('correct');
+            score++;
+        } else {
+            clickedBtn.classList.add('wrong');
+            // 正解のボタンを緑色にする
+            buttons.forEach(btn => {
+                if (btn.textContent === correctAnswerText) {
+                    btn.classList.add('correct');
+                }
+            });
+        }
+
+        document.getElementById('score-display').textContent = `スコア: ${score}`;
+
+        // 少し待ってから次の問題へ
+        setTimeout(() => {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < currentQuizList.length) {
+                showQuestion();
+            } else {
+                showResult();
+            }
+        }, 1200);
+    }
+
+    function showResult() {
+        switchScreen('result-screen');
+        const total = currentQuizList.length;
+        document.getElementById('final-score').textContent = `正解数: ${score} / ${total}`;
+        
+        const percentage = score / total;
+        let message = "";
+        if (percentage === 1) message = "パーフェクト！素晴らしいです！🎉";
+        else if (percentage >= 0.8) message = "よくできました！あともう少し！👏";
+        else if (percentage >= 0.5) message = "その調子！復習して完璧を目指しましょう！💪";
+        else message = "少しずつ覚えていきましょう！継続が力です！📚";
+
+        document.getElementById('feedback-message').textContent = message;
+    }
+
+    function resetQuiz() {
+        switchScreen('setup-screen');
+    }
+
+    function switchScreen(screenId) {
+        document.getElementById('setup-screen').classList.remove('active');
+        document.getElementById('quiz-screen').classList.remove('active');
+        document.getElementById('result-screen').classList.remove('active');
+        document.getElementById(screenId).classList.add('active');
+    }
+</script>
+
+</body>
+</html>
+
